@@ -1,8 +1,23 @@
-# FPGA-Based-UART-Controller
+# FPGA-Based UART Controller
 
-UART on the Basys 3
-I’m building a UART controller in Verilog so my Basys 3 FPGA can exchange data with my computer at 9,600 baud.
+I'm building a UART controller in Verilog to enable serial
+communication between my Basys 3 FPGA and my computer
+at 9,600 baud.
 
-I’ve written the [transmitter](rtl/uart_tx.v) and [receiver](rtl/uart_rx.v), but I haven’t tested them yet. My next step is to write a testbench for each one.
+## Current Progress
 
-[uart_top.v](rtl/uart_top.v) is empty for now. That’s where I’ll connect the two modules and decide what the board does with the data it receives.
+I've written the [transmitter](rtl/uart_tx.v) and
+[receiver](rtl/uart_rx.v) modules. Both are awaiting
+functional verification.
+
+My next step is to write individual testbenches before
+integrating both modules into [uart_top.v](rtl/uart_top.v).
+
+## Specifications
+
+- FPGA: Digilent Basys 3 (Artix-7)
+- System Clock: 100 MHz
+- Baud Rate: 9,600
+- Data Bits: 8
+- Stop Bits: 1
+- Parity: None
