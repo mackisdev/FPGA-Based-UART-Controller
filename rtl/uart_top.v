@@ -19,6 +19,9 @@
 // 
 //////////////////////////////////////////////////////////////////////////////////
 
+// Top-level UART controller
+// Pending implementation of application-level control logic
+// and transmitter/receiver integration.
 
 module uart_top(
 
