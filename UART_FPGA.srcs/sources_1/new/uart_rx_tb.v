@@ -15,6 +15,10 @@ module uart_rx_tb();
     integer bytes_valid = 0;
     integer bytes_failed = 0;
     
+    integer receptions_before;
+    integer framing_errors = 0;
+    integer errors_before;
+    
     reg [8:0] max_value = 9'h00;
     
     localparam TEST_DELAY = 20'd1000000;
@@ -35,6 +39,11 @@ module uart_rx_tb();
                     $display("[FAILED] Received Byte: %h | Expected Byte: %h", rx_data_byte, expected_data);
                     bytes_failed = bytes_failed + 1;
                 end
+        end
+    
+    always @(posedge rx_error)
+        begin
+            framing_errors = framing_errors + 1;
         end
     
     task send_byte;
@@ -123,14 +132,129 @@ module uart_rx_tb();
             
             if (bytes_sent === bytes_valid && bytes_failed === 0)
                 begin
-                    $display ("[PASS]");
+                    $display ("[PASS] There were 0 data mismatches");
                 end
             else
                 begin
-                    $display ("[FAILED]");
+                    $display ("[FAILED] There were %d data mismatches", bytes_failed);
                 end
+            #TEST_DELAY;
+            
+            // Test Case #4: Catch a false start bit
+            reset = 1'b1;
+            #100;
+            reset = 1'b0;
+            #100;
+            
+            receptions_before = bytes_valid + bytes_failed;
 
-            $finish;
+            rx_wire = 1'b0;
+            #20_000;
+            rx_wire = 1'b1;
+            #35_000;
+            
+            if (instance1.rx_state === instance1.IDLE)
+                begin
+                    $display ("[PASS] Receiver returned to IDLE");
+                end
+           else
+                begin
+                    $display ("[FAIL] Receiver didn't return to IDLE");
+                end
+            
+            #1_000_000;
+                        
+            if (receptions_before != bytes_valid + bytes_failed)
+                begin
+                    $display ("[FAIL] Valid is asserted");
+                end
+            else
+                begin
+                    $display ("[PASS] Valid isn't asserted");
+                end 
+                          
+          send_byte(8'hA5);
+          
+          $display ("======= UART RX TEST SUMMARY =======");
+          $display ("Bytes transmitted: %0d", bytes_sent);
+          $display ("Correct reception: %0d", bytes_valid);
+          $display ("Data mismatches: %0d", bytes_failed);
+          $display ("====================================");
+          
+          #TEST_DELAY;
+          
+          // Test Case #5: Check to see if error asserts in the case that the transmitter asserts a low stop bit
+          
+          reset = 1'b1;
+          #100;
+          reset = 1'b0;
+          #100;
+          
+          errors_before = framing_errors;
+          receptions_before = bytes_valid + bytes_failed;
+          
+          rx_wire = 1'b0; // Start bit
+          #104170;
+          rx_wire = 1'b1; // D0
+          #104170;
+          rx_wire = 1'b0;
+          #104170;
+          rx_wire = 1'b0;
+          #104170;
+          rx_wire = 1'b1;
+          #104170;
+          rx_wire = 1'b0;
+          #104170;
+          rx_wire = 1'b1;
+          #104170;
+          rx_wire = 1'b0;
+          #104170;
+          rx_wire = 1'b0; //D7
+          #104170;
+          rx_wire = 1'b0; // Stop Bit
+          #104170;
+          
+          if (framing_errors == errors_before + 1)
+            begin
+                $display("[PASS] Error Flag is functioning");
+            end
+          else
+            begin
+                $display("[FAIL] Error flag didn't assert");
+            end
+          
+          rx_wire = 1'b1;
+          
+          #1_000_000;
+
+          if(instance1.rx_state == instance1.IDLE)
+            begin
+                $display ("[PASS] Receiver has returned to IDLE");
+            end
+          else
+             begin
+                $display ("[FAIL] Receiver hasn't returned to IDLE");
+             end
+          
+          if (receptions_before == bytes_valid + bytes_failed)
+            begin
+                $display ("[PASS] Valid wasn't asserted");
+            end
+          else
+            begin
+                $display ("[FAIL] Valid was asserted");
+            end
+          
+          $display ("======= UART RX TEST SUMMARY =======");
+          $display ("Bytes transmitted: %0d", bytes_sent);
+          $display ("Correct reception: %0d", bytes_valid);
+          $display ("Data mismatches: %0d", bytes_failed);
+          $display ("Framing errors: %d", framing_errors);
+          $display ("====================================");
+            
+          send_byte(8'hFF);
+          
+          $finish;
         end
     
 endmodule
