@@ -254,6 +254,67 @@ module uart_rx_tb();
             
           send_byte(8'hFF);
           
+          // Test Case #6: Mid-Frame Reset
+          reset = 1'b1;
+          #100;
+          reset = 1'b0;
+          #100;
+          
+          receptions_before = bytes_valid + bytes_failed;
+          
+          rx_wire = 1'b0; // Start bit
+          #104170;
+          rx_wire = 1'b1; // D0
+          #104170;
+          rx_wire = 1'b1;
+          #104170;
+          rx_wire = 1'b0;
+          #104170;
+          reset = 1'b1;
+          rx_wire = 1'b1;
+          #200;
+          
+          if (instance1.rx_state == instance1.IDLE)
+            begin
+                $display("[PASS] Receiver has returned to IDLE");
+            end
+          else
+            begin
+                $display("[FAIL] Receiver has failed to return to IDLE");
+            end
+            
+          if (instance1.rx_bit_counter == 0)
+            begin
+                $display("[PASS] Bit Counter has reset");
+            end
+          else 
+            begin
+                $display("[FAIL] Bit Counter hasn't reset");
+            end
+          
+          if (instance1.rx_baud_counter == 0)
+            begin
+                $display("[PASS] Baud Counter has reset");
+            end
+          else
+            begin
+                $display("[FAIL] Baud Counter hasn't reset");
+            end
+          
+          reset = 1'b0;
+          #1_000_000;
+ 
+          if(receptions_before == bytes_valid + bytes_failed)
+            begin
+                $display("[PASS] Valid wasn't asserted");
+            end
+          else
+            begin
+                $display("[FAIL] Valid was asserted");
+            end
+         
+         send_byte(8'hFF);
+          
           $finish;
         end
     
