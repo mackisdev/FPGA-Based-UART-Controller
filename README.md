@@ -1,43 +1,48 @@
-# FPGA-Based UART Controller
+# FPGA UART Echo Controller
 
-I built a UART controller in Verilog for serial communication between my Digilent Basys 3 FPGA and my computer at 9,600 baud.
+At the start of break, I was still figuring out what an XOR gate did. By the end, I could type `mack` into a serial terminal and get it back from a UART controller I wrote in Verilog.
 
-## Current progress
+This was my first FPGA project. I used a Digilent Basys 3, Vivado and the serial monitor in VS Code.
 
-I've implemented the [receiver](UART_FPGA.srcs/sources_1/new/uart_rx.v) and [transmitter](UART_FPGA.srcs/sources_1/new/uart_tx.v). Both passed all 256 possible byte values in Vivado XSim. The [echo controller](UART_FPGA.srcs/sources_1/new/uart_top.v) connects them using a one-byte pending buffer. If another byte arrives while the buffer is full and TX cannot accept it, the newer byte replaces the waiting byte.
+## Seeing it work on the board
 
-## Simulation results
+[![Typing mack and seeing it echoed in VS Code](media/uart-echo.gif)](media/uart-echo.mp4)
 
-| Module | Test | Result |
+[Watch the full video (9 seconds)](media/uart-echo.mp4)
+
+If you're wondering why the first line says `mackmackmack`, I had line endings turned off. The FPGA sends back exactly what I give it, so I had to send a newline too.
+
+<img src="media/basys-3.webp" alt="My Basys 3 connected to my PC over USB with the power and DONE LEDs lit" width="640">
+
+## How I built it
+
+I started with the [receiver](UART_FPGA.srcs/sources_1/new/uart_rx.v). The part that took me a while to understand was the timing. I knew I wanted to check the start bit halfway through, so at first I made the start bit half as long in my testbench. The bit actually lasts the full 104.17 microseconds. It's the receiver that waits half that time to check it.
+
+Once I had RX working, I built the [transmitter](UART_FPGA.srcs/sources_1/new/uart_tx.v). It takes a byte, saves a copy and sends it out one bit at a time, starting with the least significant bit.
+
+I connected the two in [uart_top.v](UART_FPGA.srcs/sources_1/new/uart_top.v). The tricky part was that `rx_valid` only stays high for one clock cycle. If TX is busy, that signal can disappear before TX is ready. I added a one-byte buffer and a flag to remember there's a byte waiting.
+
+That buffer has a limit. If a second byte arrives while the first is still waiting and TX can't take it yet, the new byte overwrites the old one.
+
+## How I tested it
+
+I started by looking at waveforms in Vivado. Once I wanted to check every possible byte, it was a lot easier to have the testbenches compare what I sent with what came out.
+
+| XSim test | What I sent | What came back |
 | --- | --- | --- |
-| [RX testbench](UART_FPGA.srcs/sim_1/new/uart_rx_tb.v) | One byte, an eight-byte burst, and a sweep from `0x00` through `0xFF` | 265 frames, 0 data mismatches |
-| [TX testbench](UART_FPGA.srcs/sim_1/new/uart_tx_tb.v) | Consecutive transmissions from `0x00` through `0xFF` | 256 frames, 0 failures |
+| [RX](UART_FPGA.srcs/sim_1/new/uart_rx_tb.v) | One byte, then `MACKENZY` back to back, then all 256 byte values | 265 matches |
+| [TX](UART_FPGA.srcs/sim_1/new/uart_tx_tb.v) | Every byte from `0x00` to `0xFF` | 256 matches |
+| RX and TX together | All 256 byte values through the echo controller | 256 matches in order |
 
-The RX testbench drives the serial input and compares each received byte with the expected value. I also tested false starts, framing errors, mid-frame reset, and the 10 ns `rx_valid` pulse.
+I also tried sending a false start, holding the stop bit low and resetting the controller halfway through a frame. I checked that `rx_valid` and `tx_done` each lasted one clock cycle (10 ns).
 
-The TX testbench checks reset and transmission startup. It then samples `tx_wire` near the middle of each bit, reconstructs the byte least significant bit first, and checks the data and stop bit.
+Both module testbenches are linked above. I ran the echo test separately with a temporary testbench.
 
-I also tested a mid-frame TX reset and verified that `tx_done` stayed high for one 10 ns clock cycle. A separate integration simulation echoed all 256 byte values in order with zero mismatches. The repository includes the two module testbenches.
+## Try it yourself
 
-## Hardware test
+1. Open [UART_FPGA.xpr](UART_FPGA.xpr) in Vivado and set `uart_top` as the design top.
+2. Generate the bitstream and program the Basys 3 through Hardware Manager.
+3. Open the board's USB serial port at **9,600 baud, 8 data bits, no parity and 1 stop bit**. Turn off flow control and local echo so the terminal only shows what comes back from the board.
+4. Send a short message. Choose CRLF if you want each reply on its own line.
 
-I programmed the Basys 3 and saw the serial monitor return `mack`, `m` and `u`.
-
-1. Open `UART_FPGA.xpr` in Vivado and select `uart_top` as the design top.
-2. Generate the bitstream and program the board through Hardware Manager.
-3. Open the USB serial port at 9,600 baud, 8N1, with flow control and local echo disabled.
-4. Send a short message and compare the returned bytes with the original. The controller echoes line endings only when you send them.
-
-The [Basys 3 constraints](UART_FPGA.srcs/constrs_1/new/constraints_1.xdc) map reset to the right button (T17), the clock to W5, RX to B18 and TX to A18.
-
-## Specifications
-
-| Setting | Value |
-| --- | --- |
-| FPGA board | Digilent Basys 3 (Artix-7) |
-| System clock | 100 MHz |
-| Baud rate | 9,600 |
-| Clock cycles per bit | 10,417 |
-| Frame format | 8N1 (8 data bits, no parity, 1 stop bit) |
-| Bit order | Least significant bit first |
-| Idle level | High |
+I used the board's 100 MHz clock (W5), which works out to 10,417 clock cycles per bit. The right button (T17) resets the controller. RX is on B18 and TX is on A18. You can find all four pins in the [constraints file](UART_FPGA.srcs/constrs_1/new/constraints_1.xdc).
