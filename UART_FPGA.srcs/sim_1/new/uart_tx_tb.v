@@ -23,6 +23,10 @@ module uart_tx_tb();
     integer successful_transmission = 0;
     integer faulty_transmission = 0;
     
+    time tx_done_start_time;
+    time tx_done_end_time;
+    time tx_done_time_duration;
+
     task transmit_byte;
     input [7:0] data;
     begin
@@ -64,6 +68,16 @@ module uart_tx_tb();
     end
     endtask 
     
+    always @(posedge tx_done)
+        begin
+            tx_done_start_time = $time;
+        end
+    always @(negedge tx_done)
+        begin
+            tx_done_end_time = $time;
+            tx_done_time_duration = tx_done_end_time - tx_done_start_time;
+        end
+
     initial
     begin
         // Test Case #1: Checking reset works
@@ -180,6 +194,77 @@ module uart_tx_tb();
       $display ("SUCCESSFUL TRANSMISSIONS: %d | FAULTY TRANSMISSIONS: %d", successful_transmission, faulty_transmission);
     wait(tx_busy == 1'b0);
     
+    // Test Case #4: Mid-Frame Reset
+    
+    reset = 1'b1;
+    #200;
+    reset = 1'b0;
+    #200;
+    transmit_byte(8'h00);
+        
+    #500_000;
+    
+    if (tx_busy)
+        begin
+            $display("[PASS] TX is busy");
+        end
+    else
+        begin
+            $display("[FAIL] TX isn't busy");
+        end        
+        
+    reset = 1'b1;
+    #200;
+    reset = 1'b0;
+    #200;
+           
+    if(instance1.tx_state == instance1.IDLE)
+        begin
+            $display("[PASS] TX STATE is IDLE");
+        end
+    else
+        begin
+            $display("[FAIL] TX STATE is not IDLE");
+        end
+    
+    if (!tx_busy)
+        begin
+            $display("[PASS] TX is NOT busy");
+        end
+    else
+        begin
+            $display("[FAIL] TX is busy");
+        end 
+        
+    if (tx_wire)
+        begin
+            $display("[PASS] TX is initialized to HIGH");
+        end
+    else
+        begin
+            $display("[FAIL] TX is NOT HIGH");
+        end     
+            
+    // Test Case #5: Check that tx_done only asserts for one clock cycle
+    transmit_byte(8'hA5);
+
+    @(posedge tx_done);
+    @(negedge tx_done);
+    #1;
+
+    if (tx_done_time_duration == 10)
+        begin
+            $display("[PASS] TX DONE flag runs for 10ns");
+        end
+    else if (tx_done_time_duration > 10)
+        begin
+            $display("[FAIL] TX DONE flag runs for longer than 10ns");
+        end
+    else if (tx_done_time_duration < 10)
+        begin
+            $display("[FAIL] TX DONE flag runs for a shorter time than 10ns");
+        end
+
     $finish;
     end 
     

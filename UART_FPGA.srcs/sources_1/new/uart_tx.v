@@ -38,7 +38,7 @@ module uart_tx(input wire clk, input wire reset, output reg tx_wire, output reg 
                                 tx_done <= 1'b0;
                                 tx_wire <= 1'b1;
                                 tx_busy <= 1'b0;
-                                if (tx_start == 1)
+                                if (tx_start)
                                     begin
                                         tx_buffer <= tx_data_byte;
                                         tx_busy <= 1;
