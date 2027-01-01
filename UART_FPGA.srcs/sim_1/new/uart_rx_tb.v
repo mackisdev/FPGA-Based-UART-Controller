@@ -19,7 +19,12 @@ module uart_rx_tb();
     integer framing_errors = 0;
     integer errors_before;
     
+    time valid_start_time;
+    time valid_end_time;
+    time valid_duration; 
+    
     reg [8:0] max_value = 9'h00;
+    reg pulse_active = 1'b0;
     
     localparam TEST_DELAY = 20'd1000000;
     
@@ -29,6 +34,8 @@ module uart_rx_tb();
     
     always @(posedge rx_valid)
         begin
+            pulse_active = 1'b1;
+            valid_start_time = $time;
             if(rx_data_byte === expected_data)
                 begin
                     $display("[PASS] Received Byte: %h | Expected Byte: %h", rx_data_byte, expected_data);
@@ -41,6 +48,27 @@ module uart_rx_tb();
                 end
         end
     
+    always @(negedge rx_valid)
+        begin
+         if (pulse_active == 1'b1)
+            begin
+            valid_end_time = $time;
+            valid_duration = valid_end_time - valid_start_time;
+            if (valid_duration == 10)
+                begin
+                    $display ("[PASS] Valid duration is one clock cycle");
+                end
+            else if (valid_duration > 10)
+                begin
+                    $display ("[FAIL] Valid duration is greater than one clock cycle");
+                end
+            else
+                begin
+                    $display ("[FAIL] Valid duration is less than one clock cycle");
+                end
+            pulse_active = 1'b0;
+            end
+            end
     always @(posedge rx_error)
         begin
             framing_errors = framing_errors + 1;
@@ -314,7 +342,9 @@ module uart_rx_tb();
             end
          
          send_byte(8'hFF);
-          
+         
+         #TEST_DELAY;
+         
           $finish;
         end
     
